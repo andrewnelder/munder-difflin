@@ -51,11 +51,7 @@ export interface PtyExitInfo {
   tail?: string;
   command?: string;
   cwd?: string;
-  /** Epoch ms the process was spawned, so the exit handler can bucket the
-   *  run's length (`agent_run_ended`, 0.5.1). A number and nothing else, which
-   *  is why it is the one field besides `signal` that telemetry may read:
-   *  `tail` is raw terminal output, `command` a command line and `cwd` a
-   *  path, and none of those may leave the machine (TELEMETRY.md). */
+  /** Epoch ms the process was spawned: how long the run lasted. */
   startedAt?: number;
 }
 
@@ -1158,8 +1154,9 @@ export class PtyManager {
    *
    *  On Windows the tree sweep runs SYNCHRONOUSLY here, unlike kill():
    *  ensureKilled's grace timer is unref'd, and on the quit path the main
-   *  process exits (will-quit caps the analytics flush at ~1.2s) long before
-   *  the 4s grace — so the deferred `taskkill /T /F` never ran and agent trees
+   *  process exits within a few seconds of killAll (will-quit waits only for
+   *  the commit queue's last scan and the Codex daemons to stop) — so the
+   *  deferred `taskkill /T /F` was never something to rely on, and agent trees
    *  survived the app. conpty's own kill is async and best-effort (and our
    *  conpty patch degrades a failed console enumeration to killing nothing),
    *  so the synchronous sweep is the only reliable reaper at quit. POSIX keeps

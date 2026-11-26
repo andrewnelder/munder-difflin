@@ -248,7 +248,6 @@
       "maintenance": "Maintenance",
       "autoCompact": "Compactage automatique planifié",
       "autoCompactDesc": "Compacte un agent à la fin de son tour quand son contexte dépasse le seuil. Un moteur qui ne signale aucun nombre de tokens est compacté selon un minuteur. Activé par défaut. Réglez le seuil et le minuteur dans Automatisations (Déclencheurs en Classic).",
-      "telemetry": "Données d'utilisation",
       "language": "Langue",
       "languageDesc": "Choisissez la langue de l'interface de l'application. L'anglais est la langue par défaut.",
       "dangerZone": "ZONE DANGEREUSE",

@@ -248,7 +248,6 @@
       "maintenance": "Manutenzione",
       "autoCompact": "Compattazione automatica pianificata",
       "autoCompactDesc": "Compatta un agente quando il suo contesto supera la soglia, alla fine del turno. Un motore che non riporta il conteggio dei token viene invece compattato a intervalli. Attiva per impostazione predefinita. Imposta soglia e intervallo in Automazioni (Trigger in Classic).",
-      "telemetry": "Dati di utilizzo",
       "language": "Lingua",
       "languageDesc": "Scegli la lingua dell'interfaccia dell'app. L'inglese è quella predefinita.",
       "dangerZone": "ZONA PERICOLOSA",

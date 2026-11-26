@@ -149,9 +149,8 @@ in Munder Difflin is listed in [`CONTRIBUTORS.md`](./CONTRIBUTORS.md).
 
 ## Telemetry
 
-A build sends anonymous usage counts (app opened, agent added, feature used) only when it was built
-with an analytics key. A build from this repository has no key and sends nothing. Never prompts,
-files or agent output. Details in [`TELEMETRY.md`](./TELEMETRY.md).
+Munder Difflin has no usage telemetry: nothing about how the app is used is collected or sent.
+Details in [`TELEMETRY.md`](./TELEMETRY.md).
 
 ## Munder Difflin Pro
 

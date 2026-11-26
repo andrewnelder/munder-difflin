@@ -373,11 +373,6 @@ export interface HarnessConfig {
    *  shown as "General" in Settings, General. The stored strings match
    *  renderer design/season.ts, which the renderer mirrors this into. */
   seasonalTheme?: 'halloween' | 'none';
-  /** Anonymous product analytics (PostHog) — the exact events/properties are
-   *  documented in TELEMETRY.md. Default ON (opt-out, like autoUpdate); builds
-   *  without an injected key and environments with DO_NOT_TRACK set never send
-   *  regardless of this flag. (Mirrored in preload + renderer config.) */
-  telemetryEnabled?: boolean;
   /** Settings, Graphics: 'auto' (absent), 'gpu' or 'cpu'. Read once before the
    *  window opens (src/main/graphics.ts), so a change applies on the next start. */
   graphicsMode?: GraphicsMode;
@@ -568,7 +563,6 @@ const DEFAULTS: HarnessConfig = {
   agentIdleMinutes: 60,
   strongKeepalive: false,
   autoUpdate: true,
-  telemetryEnabled: true,
   multiWindow: true,
   slackEnabled: false,
   slackSigningSecret: undefined,

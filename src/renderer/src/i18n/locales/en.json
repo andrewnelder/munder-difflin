@@ -248,7 +248,6 @@
       "maintenance": "Maintenance",
       "autoCompact": "Scheduled auto-compact",
       "autoCompactDesc": "Compacts an agent when its context passes the bar, as its turn ends. An engine that reports no token count is compacted on a timer instead. On by default. Set the bar and the timer in Automations (Triggers in Classic).",
-      "telemetry": "Usage data",
       "language": "Language",
       "languageDesc": "Choose the language for the app interface. English is the default.",
       "dangerZone": "DANGER ZONE",

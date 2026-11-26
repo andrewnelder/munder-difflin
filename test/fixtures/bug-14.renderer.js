@@ -124,7 +124,6 @@
     githubIssues: async () => ({ ok: false, error: 'not configured' }),
     setAgentTokenCap: async () => ({ ok: true }),
     historyAdd: async () => ({}),
-    trackMessageSent: async () => ({}),
     attachFiles: async () => ({ ok: false, files: [] }),
     attachFilesPicker: async () => ({ ok: false, files: [] }),
     pathForFile: () => '',

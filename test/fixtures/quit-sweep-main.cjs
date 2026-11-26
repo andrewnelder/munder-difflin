@@ -79,17 +79,17 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') teardown();
 });
 
-// Mirror src/main/index.ts's will-quit flush: preventDefault ONCE, race the
-// flush (worst case here: it never settles) against a 1.2s cap, then exit.
+// Mirror src/main/index.ts's will-quit handler: preventDefault ONCE, wait for
+// the last work before exit (worst case here: it never settles), then exit.
 // app.exit(0), NOT app.quit() — see header point 2.
-let analyticsFlushed = false;
+let quitFlushed = false;
 app.on('will-quit', (e) => {
-  if (analyticsFlushed) return;
-  analyticsFlushed = true;
+  if (quitFlushed) return;
+  quitFlushed = true;
   e.preventDefault();
   const finish = () => app.exit(0);
   Promise.race([
-    new Promise(() => { /* a flush that never settles */ }),
+    new Promise(() => { /* last work that never settles */ }),
     new Promise((r) => setTimeout(r, 1_200))
   ]).then(finish, finish);
 });

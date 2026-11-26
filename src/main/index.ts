@@ -111,8 +111,6 @@ import { AgyUsageScheduler } from './agyUsage';
 import { UsageLimits, engineEnv } from './usageLimits';
 import { limitsAnswer } from '../shared/limitsText';
 import { CostLedgerTotals } from './costLifetime';
-import { analytics, isRendererMessageSurface } from './analytics';
-import type { SpawnFailReason } from './analytics';
 import { IntegrationBroker } from './integrationBroker';
 import { integrationList, type WebhookListInput } from '../shared/integrationList';
 import { integrationActivity, refusalGate } from './integrationActivity';
@@ -495,7 +493,7 @@ const endedAgents = new Map<string, { exitCode?: number; signal?: number; printM
  *  in this PTY; when it exits cleanly the exit handler re-runs the SAME spawn (with
  *  install disabled) so the freshly-installed CLI launches in the SAME pty/window —
  *  no user click. Cleared the moment it's consumed, so it can never loop installs. */
-const pendingInstallRelaunch = new Map<string, { opts: AgentSpawnOptions; owner: Electron.WebContents | null; bin: string; rung: string }>();
+const pendingInstallRelaunch = new Map<string, { opts: AgentSpawnOptions; owner: Electron.WebContents | null; bin: string }>();
 /** I2 (0.5.3): a spawn that found no binary and stopped at the card. The
  *  Install button (pty:installCli) re-runs the same spawn with `installNow`,
  *  which is the only way the installer starts. Kept after a failed install so
@@ -1868,7 +1866,6 @@ ptyManager.setExitHandler((id, exitCode, info) => {
       // Consumed here, so it can never loop installs.
       pendingInstallRelaunch.delete(id);
       if (exitCode === 0 && ptyManager.isCommandAvailable(pending.bin)) {
-        analytics.track('agent_install_finished', { provider, rung: pending.rung, outcome: 'agent_launched' });
         pendingCliMissing.delete(id); // the card's job is done (I2)
         if (!pending.opts.guidedSetup) {
           // Nobody pressed Install (a god dispatched worker, a voice hire), so
@@ -1894,7 +1891,6 @@ ptyManager.setExitHandler((id, exitCode, info) => {
       // Non-zero exit = install failed. The installer's own last lines stay on the
       // grid, and the card comes back over them with Try again (I2): the spawn is
       // kept so the button re-runs the same install, nothing is typed by hand.
-      analytics.track('agent_install_finished', { provider, rung: pending.rung, outcome: 'install_failed' });
       endCliSetup(id);
       sendCliSetup(id, pending.owner, null);
       const paused = pendingCliMissing.get(id);
@@ -1906,14 +1902,10 @@ ptyManager.setExitHandler((id, exitCode, info) => {
     })().catch((e) => console.error('[pty] install end failed:', e));
     return;
   }
-  /* `agent_run_ended` (0.5.1, Ryan's spec). Read BEFORE teardownPty drops the
-     pty->agent mapping, and only for an agent PTY: an installer PTY (above)
-     never maps to an agent, so an install exit is agent_install_finished and
-     not a run. From `info`, ONLY `signal` and `startedAt` are read. `tail` is
-     raw terminal output, `command` a command line and `cwd` a path, and none
-     of them may reach telemetry (TELEMETRY.md); the duration is a coarse
-     bucket, never raw ms. `provider` is the registry's, the same value
-     agent_spawned carried. */
+  // The run's record, read BEFORE teardownPty drops the pty->agent mapping, and
+  // only for an agent PTY: an installer PTY (above) never maps to an agent. The
+  // sign in offer, the refused-resume restart and the quick-exit count below all
+  // read the run from it. `provider` is the registry's.
   // 0.5.3 feature 18: tell the floor. Until now a death reached the renderer only
   // as a per terminal `pty:exit:<id>` event, which nothing hears unless that
   // agent's terminal has been opened, so a worker nobody was looking at died in
@@ -3039,7 +3031,6 @@ async function startSlackServer(): Promise<{ ok: boolean; url?: string; error?: 
   // Begin watching the kanban for Slack-origin tasks that reach 'done', to post
   // their one summary reply in-thread. OUTBOUND-only; never touches ingestion.
   startSlackDoneObserver();
-  analytics.trackFeature('slack_trigger');
   return res;
 }
 
@@ -3395,7 +3386,6 @@ async function startSlackWay(): Promise<{ ok: boolean; url?: string; error?: str
   // way; the webhook branch above starts them inside startSlackServer.
   await startSlackReplyServer();
   startSlackDoneObserver();
-  analytics.trackFeature('slack_trigger');
   slackLog('started', { mode: ready.mode });
   return res;
 }
@@ -3951,7 +3941,6 @@ async function startWebhookServer(): Promise<{ ok: boolean; url?: string; error?
   // Bug 11's second cause (the instance dropped without being stopped) does not
   // exist here: the line above keeps a bound server so it stays stoppable.
   if (res.movedFrom !== undefined) console.warn(`[webhook] port ${res.movedFrom} was in use; listening on ${res.port} instead. A local caller must use ${res.port} for this session.`);
-  analytics.trackFeature('webhook_trigger');
   if (res.url) lastWebhookUrl = res.url;
   startWebhookDoneObserver();
   return res;
@@ -4072,7 +4061,6 @@ async function handleHireLink(link: string): Promise<void> {
     return;
   }
   deliverHire(res.manifest);
-  analytics.trackFeature('hire_install');
 }
 function handleDeepLink(link: string): void {
   void handleHireLink(link);
@@ -4550,16 +4538,6 @@ function installAppMenu(): void {
 
 
 // ─── IPC: pty lifecycle ─────────────────────────────────────────────────────
-/** Map a `ptyManager.spawn` failure string to the closed `agent_spawn_failed.reason`
- *  enum (analytics.ts). The two known strings come from PtyManager.spawn; anything
- *  else is a generic `spawn_error`. The raw message never leaves the machine — only
- *  the enum value does, per TELEMETRY.md. */
-function spawnFailReason(error?: string): SpawnFailReason {
-  if (error?.startsWith('cwd does not exist')) return 'cwd_missing';
-  if (error?.includes('already exists')) return 'already_running';
-  return 'spawn_error';
-}
-
 ipcMain.handle('pty:spawn', async (evt, opts: AgentSpawnOptions) => {
   if (!opts || typeof opts.id !== 'string' || typeof opts.cwd !== 'string' || typeof opts.command !== 'string') {
     return { ok: false, error: 'invalid SpawnOptions' };
@@ -4685,7 +4663,7 @@ function startAgent(opts: AgentSpawnOptions, owner: Electron.WebContents | null)
     isPackaged: () => app.isPackaged,
     worktreePaths, worktreeOrigins, worktreeBases, worktreeFinalizing, brokerGrants, BACKEND_KEY_ENV,
     providerKeyRef, syncKeepAwake, breakerToast, skillsResourceDir, findCodexHomeForSession,
-    spawnFailReason, claudeHookTransport, readConfig, ensureClaudePermissionsAccepted, modelForRole, integrations,
+    claudeHookTransport, readConfig, ensureClaudePermissionsAccepted, modelForRole, integrations,
     // 0.5.8: the Codex folder hold, the switch of work clear and the skills started off are this app's.
     codexHold: {
       hold: holdForCodexFolders,
@@ -5011,24 +4989,6 @@ ipcMain.handle('pty:submit', async (_evt, req: unknown) => {
  *  (PtySubmitter.withdraw). Takes the queued message's id only. */
 ipcMain.handle('pty:withdraw', (_evt, ref: unknown) => (typeof ref === 'string' && ref ? ptySubmitter.withdraw(ref) : false));
 
-// ─── IPC: analytics (the ONE renderer-facing seam) ──────────────────────────
-/** Count one human-sent message (TELEMETRY.md → `message_sent`). A COUNT, and
- *  nothing else: this channel takes no text, no length and no id, so there is
- *  no shape in which message content could cross it.
- *
- *  This is the only analytics event the renderer can cause. It exists because
- *  two of the four send surfaces — a line typed into the agent's terminal, and
- *  the queue composer — are submits main cannot observe: the `pty:write` handler
- *  above fires on EVERY KEYSTROKE, so counting there would produce a keystroke
- *  meter, not a message count. `steer` and `hive` are counted at their own IPC
- *  handlers in this file and are rejected here (isRendererMessageSurface) so
- *  they can never be counted twice. The event name is fixed here, not passed
- *  in: the renderer chooses a surface, never an event. */
-ipcMain.handle('analytics:messageSent', (_evt, surface: unknown) => {
-  if (!isRendererMessageSurface(surface)) return { ok: false };
-  analytics.trackMessageSent(surface);
-  return { ok: true };
-});
 // 0.5.8: the needs a fix notices this computer's agents raised that no floor has shown yet (a stop while the window sat
 // at the sign in door). Taking them clears them, so each is shown once (degradedPending.ts).
 ipcMain.handle('hive:takeDegraded', () => hive.takeDegraded());
@@ -5326,7 +5286,6 @@ function updateLocalConfig(patch: Partial<HarnessConfig>): HarnessConfig {
   // relaunch, so bootstrap here on the null → set transition. Gated on the
   // transition so ordinary config writes never re-enter it.
   const hiveWasEnabled = hive.enabled();
-  const wasOnboarded = readConfig().onboardingComplete;
   // 0.5.2: the responder is an agent id or nothing. '' from the Settings
   // select means "the orchestrator" and is stored as ABSENT, so a cleared
   // field and an older config.json with no field read the same.
@@ -5342,14 +5301,6 @@ function updateLocalConfig(patch: Partial<HarnessConfig>): HarnessConfig {
     patch.seasonalTheme = patch.seasonalTheme === 'halloween' || patch.seasonalTheme === 'none' ? patch.seasonalTheme : undefined;
   }
   const next = writeConfig(patch);
-  // Live opt-in/out from Settings → Privacy (TELEMETRY.md).
-  if (typeof patch?.telemetryEnabled === 'boolean') analytics.setEnabled(patch.telemetryEnabled);
-  // Activation funnel (v0.4.6): onboarding just finished (false → true) — the top of
-  // the launch → first-agent funnel. `provider` is the engine chosen in the wizard.
-  // Fired here (main), not in the renderer, so it rides the same allowlist as the rest.
-  if (!wasOnboarded && next.onboardingComplete) {
-    analytics.track('onboarding_completed', { provider: next.godProvider ?? 'claude' });
-  }
   // Keep the hive's mirror of the spawn gate current. The queue itself reads
   // config per tick so it gates immediately; this is for the PROMPT, which is
   // built per spawn, so flipping the toggle reaches god the next time he starts.
@@ -5582,7 +5533,6 @@ ipcMain.handle('hive:send', (_evt, partial: Partial<HiveMessage>, from: unknown)
   if (!hive.enabled()) return { ok: false, error: 'hive disabled (no harnessHome)' };
   const sender = typeof from === 'string' ? from : 'system';
   const msg = hive.send(partial ?? {}, sender);
-  if (sender === 'human') analytics.trackMessageSent('hive');
   return { ok: true, message: msg };
 });
 ipcMain.handle('hive:addTask', (_evt, task: unknown) => {
@@ -5787,7 +5737,6 @@ ipcMain.handle('control:gateTool', (_evt, agentId: unknown, tool: unknown, on: u
 ipcMain.handle('control:steer', (_evt, agentId: unknown, text: unknown) => {
   if (typeof agentId !== 'string' || typeof text !== 'string') return null;
   control.steer(agentId, text);
-  analytics.trackMessageSent('steer');
   return control.snapshot(agentId);
 });
 ipcMain.handle('control:halt', (_evt, agentId: unknown) => {
@@ -8248,15 +8197,6 @@ app.whenReady().then(() => {
     if (gone.length) console.log(`[config] dropped ${gone.length} deleted harness config(s) from the recent list: ${gone.join(', ')}`);
   } catch (e) { console.error('[config] could not prune the recent list:', e); }
 
-  // Anonymous product analytics (PostHog) — the full contract lives in
-  // TELEMETRY.md. No-op unless a build-time key was injected (official releases
-  // only), and gated on DO_NOT_TRACK + the telemetryEnabled config (opt-out).
-  analytics.init({
-    stateDir: app.getPath('userData'),
-    appVersion: app.getVersion(),
-    enabled: readConfig().telemetryEnabled !== false
-  });
-
   // Warm the model catalog cache before any picker opens. The renderer reads
   // the same cache over IPC on load; doing the network hop here means the file
   // is already fresh on disk by the time a modal is opened, and a failure is
@@ -8375,9 +8315,9 @@ app.on('window-all-closed', () => {
   }
 });
 
-// Final analytics flush (session_ended + drain the send queue), bounded so a
-// hung network can never wedge quit: preventDefault ONCE, race the flush
-// against a short timeout, then exit hard.
+// The last work before the process ends, bounded so a hang can never wedge
+// quit: preventDefault ONCE, wait for the commit queue's last scan and the
+// Codex daemons to stop, then exit hard.
 //
 // finish MUST be app.exit(), not a re-entrant app.quit(): when the quit was
 // initiated while a window was still open (the "kill all & quit" confirm path
@@ -8387,12 +8327,12 @@ app.on('window-all-closed', () => {
 // no will-quit, no quit; the main process idles forever with zero windows. On
 // Windows that stranded the whole Electron process group (main + GPU + network
 // service) after every agents-running quit. By this point teardown has already
-// run and the flush has finished or timed out, so an unconditional exit is
-// exactly what's left to do.
-let analyticsFlushed = false;
+// run and the waits below have finished or timed out, so an unconditional exit
+// is exactly what's left to do.
+let quitFlushed = false;
 app.on('will-quit', (e) => {
-  if (analyticsFlushed) return;
-  analyticsFlushed = true;
+  if (quitFlushed) return;
+  quitFlushed = true;
   e.preventDefault();
   const finish = (): void => app.exit(0);
   // The hive commit queue (0.5.5): a last whole scan, waiting at most 5 s,
@@ -8405,10 +8345,6 @@ app.on('will-quit', (e) => {
     () => { try { hive.appendLog({ kind: 'app-quit', commitsDrained: false, ms: Date.now() - quitStarted }); } catch { /* best-effort */ } }
   );
   Promise.all([
-    Promise.race([
-      analytics.endSession(),
-      new Promise<void>((r) => setTimeout(r, 1200))
-    ]),
     hiveDrained,
     codexDaemons.stopAll(2_500)
   ]).then(finish, finish);

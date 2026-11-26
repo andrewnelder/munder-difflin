@@ -30,6 +30,8 @@ All notable changes to this project are documented here. The format is based on
 
 - Downloading and installing updates inside the app. Releases carry the source code only.
 - Freeflow dictation and the office theme picker. The floor keeps its default office.
+- Usage telemetry. The analytics client that sent anonymous usage events to PostHog is gone,
+  with its setting and the install id it kept. The app reports nothing about its use.
 
 ### Added
 

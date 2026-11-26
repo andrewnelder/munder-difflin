@@ -211,8 +211,8 @@ require.cache[electronPath] = {
   exports: {
     app: {
       on() { return this; },
-      // NEVER resolves: keeps the whenReady-only boot block (analytics.init,
-      // model-catalog fetch, auto-updater polling) out of the run.
+      // NEVER resolves: keeps the whenReady-only boot block (model-catalog
+      // fetch, auto-updater polling) out of the run.
       whenReady() { return new Promise(() => {}); },
       quit() {}, exit() {}, relaunch() {},
       requestSingleInstanceLock() { return true; },

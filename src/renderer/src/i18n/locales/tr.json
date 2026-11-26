@@ -248,7 +248,6 @@
       "maintenance": "Bakım",
       "autoCompact": "Zamanlanmış otomatik sıkıştırma",
       "autoCompactDesc": "Bir ajanın bağlamı eşiği geçtiğinde, turu biterken ajanı sıkıştırır. Token sayısı bildirmeyen bir motor bunun yerine zamanlayıcıyla sıkıştırılır. Varsayılan olarak açıktır. Eşiği ve zamanlayıcıyı Otomasyonlar'da (Klasik'te Tetikleyiciler) ayarlayın.",
-      "telemetry": "Kullanım verileri",
       "language": "Dil",
       "languageDesc": "Uygulama arayüzünün dilini seçin. Varsayılan dil İngilizcedir.",
       "dangerZone": "TEHLİKELİ BÖLGE",

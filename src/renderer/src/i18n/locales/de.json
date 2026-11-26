@@ -248,7 +248,6 @@
       "maintenance": "Wartung",
       "autoCompact": "Geplantes Auto-Komprimieren",
       "autoCompactDesc": "Komprimiert einen Agenten am Ende seiner Runde, wenn sein Kontext die Schwelle überschreitet. Eine Engine, die keine Token-Zahl meldet, wird stattdessen nach Timer komprimiert. Standardmäßig an. Schwelle und Timer stellst du unter Automatisierungen ein (Trigger in Classic).",
-      "telemetry": "Nutzungsdaten",
       "language": "Sprache",
       "languageDesc": "Wähle die Sprache der App-Oberfläche. Standard ist Englisch.",
       "dangerZone": "GEFAHRENZONE",

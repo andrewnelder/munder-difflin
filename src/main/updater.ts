@@ -204,8 +204,7 @@ function runCheck(): Promise<{ ok: boolean; error?: string }> {
         version,
         url,
         // Already in the reply just parsed, so carrying it costs nothing and
-        // lets the toast show what is new. NOT a new request: see
-        // TELEMETRY.md, this app never adds one.
+        // lets the toast show what is new. NOT a new request.
         notes: typeof rel.body === 'string' ? rel.body : undefined
       });
       resolve({ ok: true });
@@ -314,8 +313,7 @@ export function initUpdateNotice(getWebContents: () => WebContents | null): void
     }
   }
   // First launch after the version moved: show THIS release's page. The stamp
-  // is the updater's own (analytics keeps a separate one that only exists when
-  // telemetry initialised). Skipped when a preview is being forced, and the
+  // is the updater's own. Skipped when a preview is being forced, and the
   // fetch failing just means no page, never a broken boot.
   if (!previewPath) {
     try {

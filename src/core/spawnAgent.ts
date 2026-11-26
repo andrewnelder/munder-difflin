@@ -21,7 +21,6 @@ import { expandTilde } from '../main/fs';
 import { getBranch, isRepo, addWorktree, discardNewWorktree } from '../main/git';
 import { linkWorktreeDeps } from '../main/worktreeDeps';
 import { seedSessionTranscript } from '../main/transcript';
-import { analytics } from '../main/analytics';
 import { customSecretEnv, customSecretNames } from '../shared/customSecrets';
 import { withCodexFolder } from '../shared/codexRemote';
 import { pickResumableSession } from '../shared/resumeKey';
@@ -38,7 +37,6 @@ import type { HiveManager, AgentMeta } from '../main/hive';
 import type { HookTransport } from '../main/hookTransport';
 import type { MemoryManager } from '../main/memory';
 import type { KnowledgeManager } from '../main/knowledge';
-import type { SpawnFailReason } from '../main/analytics';
 import type { BrokerGrants } from '../main/brokerAccess';
 import type { WorkerWakeWatchdog } from '../main/workerWake';
 import type { CliLoginWatcher } from '../main/cliLoginWatcher';
@@ -98,7 +96,7 @@ export interface SpawnDeps<O extends PtyOwner> {
   loginWatcher: CliLoginWatcher;
   enableCodexRemoteForSpawn: (opts: SpawnOptions & { hive?: AgentMeta }, agentId: string) => Promise<boolean>;
   ptyToAgent: Map<string, string>;
-  pendingInstallRelaunch: Map<string, { opts: AgentSpawnOptions; owner: O | null; bin: string; rung: string }>;
+  pendingInstallRelaunch: Map<string, { opts: AgentSpawnOptions; owner: O | null; bin: string }>;
   pendingCliMissing: Map<string, { opts: AgentSpawnOptions; owner: O | null; state: CliMissingState }>;
   sendCliMissing: (id: string, owner: O | null, state: CliMissingState) => void;
   pendingCliSetup: Map<string, { opts: AgentSpawnOptions; owner: O | null; state: CliSetupState; poll?: ReturnType<typeof setInterval> }>;
@@ -125,7 +123,6 @@ export interface SpawnDeps<O extends PtyOwner> {
   breakerToast: (title: string, body: string) => void;
   skillsResourceDir: () => string;
   findCodexHomeForSession: (sessionId: string, siblingsRoot: string) => string | null;
-  spawnFailReason: (error?: string) => SpawnFailReason;
   claudeHookTransport: (command: string, cwd: string) => Promise<HookTransport>;
   readConfig: () => HarnessConfig;
   ensureClaudePermissionsAccepted: typeof ConfigModule.ensureClaudePermissionsAccepted;
@@ -155,7 +152,7 @@ export function createSpawnAgent<O extends PtyOwner>(d: SpawnDeps<O>): (opts: Ag
     endCliSetup, sendCliSetup, hive, workerWake, memory, knowledge,
     worktreePaths, worktreeOrigins, worktreeBases, worktreeFinalizing, brokerGrants, BACKEND_KEY_ENV,
     providerKeyRef, syncKeepAwake, breakerToast, skillsResourceDir, findCodexHomeForSession,
-    spawnFailReason, claudeHookTransport, readConfig, ensureClaudePermissionsAccepted, modelForRole, integrations
+    claudeHookTransport, readConfig, ensureClaudePermissionsAccepted, modelForRole, integrations
   } = d;
 
   /** 0.5.6: the skills turned off for this agent, as names on disk; told to the host first. */
@@ -203,11 +200,6 @@ export function createSpawnAgent<O extends PtyOwner>(d: SpawnDeps<O>): (opts: Ag
     const claudeProvider = isClaudeProvider(provider);
     opts.provider = provider;
     if (opts.hive) opts.hive = { ...opts.hive, provider };
-    // Activation-funnel entry (v0.4.6): every spawn REQUEST, so (attempted − spawned)
-    // measures the fallout the whole rebuild exists to see. Gated on !noAutoInstall so
-    // the missing-CLI relaunch (the only re-entry, index.ts install-exit handler) does
-    // NOT double-count a single user attempt — it is the SAME attempt continuing.
-    if (!opts.noAutoInstall) analytics.track('agent_spawn_attempted', { provider });
     // ── Missing engine CLI → run its installer visibly (pre-spawn) ───────────────
     // If the agent's engine binary (claude/codex/…) isn't installed, spawning it
     // just dies with "— process exited (code 1) —" and the user has no idea why.
@@ -262,7 +254,6 @@ export function createSpawnAgent<O extends PtyOwner>(d: SpawnDeps<O>): (opts: Ag
           const state = describeMissingCli(provider, bin, npmAvailable, process.platform, nodeInstaller);
           pendingCliMissing.set(opts.id, { opts, owner, state });
           sendCliMissing(opts.id, owner, state);
-          if (rung.kind === 'manual') analytics.track('agent_spawn_failed', { provider, reason: 'cli_missing' });
           return { ok: true, cwd: opts.cwd, cliMissing: state };
         }
         const res = ptyManager.spawn(
@@ -286,7 +277,7 @@ export function createSpawnAgent<O extends PtyOwner>(d: SpawnDeps<O>): (opts: Ag
         // binary and die with the bare "process exited (code 1)" this whole path exists
         // to replace.
         if (res.ok && rung.command) {
-          pendingInstallRelaunch.set(opts.id, { opts, owner, bin, rung: rung.kind });
+          pendingInstallRelaunch.set(opts.id, { opts, owner, bin });
           // Batch 2: the terminal is the installer's until it ends; the composer
           // and the queue hold, and the panel says so.
           if (opts.guidedSetup) {
@@ -294,17 +285,6 @@ export function createSpawnAgent<O extends PtyOwner>(d: SpawnDeps<O>): (opts: Ag
             pendingCliSetup.set(opts.id, { opts, owner, state: setup });
             sendCliSetup(opts.id, owner, setup);
           }
-          // The auto-installer PTY is running; agent_install_finished on its exit says
-          // whether it actually produced an agent (rung is non-manual here by construction).
-          analytics.track('agent_install_started', { provider, rung: rung.kind });
-        } else if (res.ok) {
-          // Manual rung: the PTY only printed a hint (no installer to run, no relaunch
-          // armed), so no agent will start. This is the Mode 2 case that used to send
-          // NOTHING — an absent engine with no unattended install path.
-          analytics.track('agent_spawn_failed', { provider, reason: 'cli_missing' });
-        } else {
-          // The install PTY itself failed to spawn (cwd gone, id clash, throw).
-          analytics.track('agent_spawn_failed', { provider, reason: spawnFailReason(res.error) });
         }
         syncKeepAwake();
         return res;
@@ -793,8 +773,6 @@ export function createSpawnAgent<O extends PtyOwner>(d: SpawnDeps<O>): (opts: Ag
     if (opts.hive) opts.env = { ...(opts.env ?? {}), ...brokerGrants.grant(opts.id, opts.env?.AGENT_DIR) };
     const res = ptyManager.spawn(opts, owner);
     if (!res.ok && opts.hive) brokerGrants.release(opts.id);
-    if (res.ok) analytics.track('agent_spawned', { provider });
-    else analytics.track('agent_spawn_failed', { provider, reason: spawnFailReason(res.error) });
     if (res.ok) { loginWatcher.track(opts.id, provider); ptyOwners.set(opts.id, owner); }
     if (res.ok) {
       // Started again in the SAME folder: a worktree made above is reused, not

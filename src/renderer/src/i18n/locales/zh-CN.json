@@ -248,7 +248,6 @@
       "maintenance": "维护",
       "autoCompact": "定时自动压缩",
       "autoCompactDesc": "当智能体的上下文超过阈值时，在其回合结束时压缩。不报告 token 数的引擎改为按定时器压缩。默认开启。在“自动化”中设置阈值和定时器（Classic 中为“触发器”）。",
-      "telemetry": "使用数据",
       "language": "语言",
       "languageDesc": "选择应用界面的语言。默认英文。",
       "dangerZone": "危险区",

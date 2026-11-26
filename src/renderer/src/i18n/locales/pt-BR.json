@@ -248,7 +248,6 @@
       "maintenance": "Manutenção",
       "autoCompact": "Compactação automática agendada",
       "autoCompactDesc": "Compacta um agente quando o contexto passa do limite, ao fim do turno. Um motor que não informa a contagem de tokens é compactado por temporizador. Ligado por padrão. Defina o limite e o temporizador em Automações (Gatilhos no Classic).",
-      "telemetry": "Dados de uso",
       "language": "Idioma",
       "languageDesc": "Escolha o idioma da interface do app. O inglês é o padrão.",
       "dangerZone": "ZONA DE PERIGO",
